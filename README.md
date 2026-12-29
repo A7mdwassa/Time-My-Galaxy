@@ -81,7 +81,9 @@ Supported builds:
 | `S931BXXSEDZL1` | SM-S931B | `E156BXXUCEZK7` | SM-E156B |
 | `A075FXXS8DZL7` | SM-A075F | `A346EXXSIGZL2` | SM-A346E |
 | `A165FXXSCEZL2` | SM-A165F | `A376EXXS7BZK1` | SM-A376E |
-| `X620XXSCDZL1` | SM-X620 |
+| `X620XXSCDZL1` | SM-X620 | `S938USQSEDZL3` | SM-S938U |
+| `A156U1UEUDFZK6` | SM-A156U1 | `A356BXXSEEZL1` | SM-A356B |
+| `A366BXXSEDZL1` | SM-A366B | `A566BXXSGDZL1` | SM-A566B |
 
 Each build has a porter-generated `payloads/<BUILD>/profile.json`, and its
 kernel release needs a `payloads/ksud-<release>` helper. Kernels with the Rust
