@@ -472,6 +472,21 @@ def load_symbols(elf_path: Path) -> tuple[dict[str, tuple[int, str]], list[tuple
         if typ in "tTwW":
             funcs.append((addr, name))
     funcs.sort()
+    # LTO/CFI builds append a compiler suffix such as ".llvm.1234" to local
+    # symbols.  Add the bare name as an alias when it is unambiguous.
+    aliases: dict[str, tuple[int, str]] = {}
+    ambiguous: set[str] = set()
+    for name, value in list(symbols.items()):
+        base = name.split(".llvm.", 1)[0]
+        if base == name or base in symbols:
+            continue
+        if base in aliases and aliases[base] != value:
+            ambiguous.add(base)
+        else:
+            aliases[base] = value
+    for base, value in aliases.items():
+        if base not in ambiguous:
+            symbols[base] = value
     return symbols, funcs
 
 
