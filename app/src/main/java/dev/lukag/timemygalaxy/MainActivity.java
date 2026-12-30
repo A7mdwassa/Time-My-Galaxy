@@ -1662,7 +1662,7 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
         }
         CountDownLatch latch = new CountDownLatch(1);
         AtomicBoolean reinstall = new AtomicBoolean(false);
-        ui.post(() -> {
+        boolean posted = ui.post(() -> {
             try {
                 new MaterialAlertDialogBuilder(this)
                         .setTitle("Reinstall older " + provider.label + " manager?")
@@ -1688,6 +1688,10 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
                 latch.countDown();
             }
         });
+        if (!posted) {
+            appendLog("[!] manager: cannot show downgrade prompt\n");
+            return false;
+        }
         try {
             if (!latch.await(5, TimeUnit.MINUTES)) {
                 appendLog("[i] manager: downgrade prompt timed out\n");
@@ -2337,7 +2341,7 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
                             text -> appendLog(text + "\n"),
                             this::askManagerDowngrade);
                     if (!pin.pinned) {
-                        appendLog("[!] manager: " + Provider.SAMSUNG.label
+                        appendLog("[!] manager: pinned " + Provider.SAMSUNG.label
                                 + " is not in place; DirtyFrag may still refuse\n");
                     }
                 } catch (Throwable t) {
