@@ -9,8 +9,8 @@ import java.util.regex.Pattern;
  * Pins the selected provider's manager before a run. Best effort: failures are
  * logged and the caller continues. /data/adb and modules are untouched.
  *
- * The other provider's manager is removed when it is installed, so the phone
- * only ever carries the manager that matches the selected provider.
+ * The other providers' managers are removed when they are installed, so the
+ * phone only ever carries the manager that matches the selected provider.
  */
 final class ManagerPin {
 
@@ -34,7 +34,10 @@ final class ManagerPin {
         }
     }
 
-    /** The Next apk is 16,682,167 bytes, so the cap cannot be 16 MiB any more. */
+    /**
+     * The Next apk is 16,682,167 bytes and the BakaSU apk is 22,513,068 bytes,
+     * so the cap cannot be 16 MiB any more.
+     */
     private static final long MAX_APK_BYTES = 32L * 1024 * 1024;
     private static final int CONNECT_TIMEOUT_MS = 15_000;
     private static final int READ_TIMEOUT_MS = 60_000;
@@ -154,11 +157,11 @@ final class ManagerPin {
     }
 
     /**
-     * Only one manager can be usable at a time: the two packages install the
-     * same su path and module tree. Best effort, never fails the pin.
+     * Only one manager can be usable at a time: the providers share the same su
+     * path and module tree. Best effort, never fails the pin.
      */
     private static void removeOther(Provider provider, Shell shell, Log log) {
-        Provider[] all = {Provider.LEGACY, Provider.NEXT, Provider.SAMSUNG};
+        Provider[] all = {Provider.LEGACY, Provider.NEXT, Provider.BAKASU, Provider.SAMSUNG};
         for (Provider other : all) {
             // The Samsung fork shares its package with stock KernelSU, so it is
             // already gone when this ran: the install above replaced it.
