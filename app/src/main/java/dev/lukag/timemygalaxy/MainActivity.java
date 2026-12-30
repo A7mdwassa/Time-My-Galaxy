@@ -44,6 +44,8 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager2.widget.ViewPager2;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -120,7 +122,10 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
     private Button checkButton;
     private TextView commandOutput;
     private MaterialSwitch darkSwitch;
-    private MaterialSwitch providerSwitch;
+    private MaterialButtonToggleGroup providerGroup;
+    private MaterialButton providerLegacy;
+    private MaterialButton providerNext;
+    private MaterialButton providerBakasu;
     private MaterialSwitch modulesSwitch;
     private MaterialSwitch autoSoftRebootSwitch;
     private MaterialSwitch forceDirtyFragSwitch;
@@ -410,7 +415,10 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
         commandButton = view.findViewById(R.id.commandButton);
         checkButton = view.findViewById(R.id.checkButton);
         darkSwitch = view.findViewById(R.id.darkSwitch);
-        providerSwitch = view.findViewById(R.id.providerSwitch);
+        providerGroup = view.findViewById(R.id.providerGroup);
+        providerLegacy = view.findViewById(R.id.providerLegacy);
+        providerNext = view.findViewById(R.id.providerNext);
+        providerBakasu = view.findViewById(R.id.providerBakasu);
         modulesSwitch = view.findViewById(R.id.modulesSwitch);
         autoSoftRebootSwitch = view.findViewById(R.id.autoSoftRebootSwitch);
         autoRootSwitch = view.findViewById(R.id.autoRootSwitch);
@@ -476,25 +484,28 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
             recreate();
         });
 
-        providerSwitch.setChecked(Provider.selected(this) == Provider.NEXT);
-        providerSwitch.setOnCheckedChangeListener((button, checked) -> {
-            if (providerSync) {
+        providerGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!isChecked || providerSync) {
                 return;
             }
-            Provider wanted = checked ? Provider.NEXT : Provider.LEGACY;
+            Provider wanted = checkedId == R.id.providerNext ? Provider.NEXT
+                    : checkedId == R.id.providerBakasu ? Provider.BAKASU : Provider.LEGACY;
             Targets.Target current = target;
-            if (checked && (current == null
-                    || !current.providers.contains(Provider.NEXT_ID))) {
-                providerSync = true;
-                providerSwitch.setChecked(false);
-                providerSync = false;
-                new MaterialAlertDialogBuilder(this)
-                        .setTitle("KernelSU-Next not in this payload")
-                        .setMessage("The loaded payload does not carry ksud-next. "
-                                + "Refresh the payload (tap the build chip) or update "
-                                + "the app first.")
-                        .setPositiveButton("OK", null)
-                        .show();
+            boolean custom = customTarget != null;
+            boolean ready = current != null && current.dir != null;
+            if (custom || !ready || !providerAvailable(wanted, current)) {
+                group.post(() -> {
+                    syncProviderSelector();
+                    if (!custom && ready) {
+                        new MaterialAlertDialogBuilder(this)
+                                .setTitle(wanted.label + " not in this payload")
+                                .setMessage("The loaded payload does not carry " + wanted.payloadFile
+                                        + ". Refresh the payload (tap the build chip) or update "
+                                        + "the app first.")
+                                .setPositiveButton("OK", null)
+                                .show();
+                    }
+                });
                 return;
             }
             Provider.select(this, wanted);
@@ -509,6 +520,7 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
                 + "\n" + BuildConfig.REPO_URL);
         refreshManagerStatus();
         refreshDeviceInfo();
+        syncProviderSelector();
         refreshUpdateStatus();
         if (pager != null && pager.getCurrentItem() == 1) {
             refreshDownloadMode();
@@ -573,9 +585,7 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
         if (customButton != null) {
             customButton.setEnabled(!busy.get());
         }
-        if (providerSwitch != null) {
-            providerSwitch.setEnabled(!busy.get());
-        }
+        syncProviderSelector();
         if (gateCard != null) {
             // The plant is marked at launch, so keep the warning hidden until
             // the run has finished instead of showing it mid-run.
@@ -956,6 +966,40 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
         return custom != null ? custom : Provider.selected(this);
     }
 
+    private static boolean providerAvailable(Provider provider, Targets.Target current) {
+        return provider == Provider.LEGACY
+                || (current != null && current.providers.contains(provider.id));
+    }
+
+    private void syncProviderSelector() {
+        if (providerGroup == null) {
+            return;
+        }
+        Targets.Target current = target;
+        boolean custom = customTarget != null;
+        boolean ready = current != null && current.dir != null;
+        Provider selected = activeProvider();
+        if (!custom && ready && !providerAvailable(selected, current)) {
+            Provider fallback = Provider.LEGACY;
+            Provider.select(this, fallback);
+            appendLog("[!] provider: " + selected.label + " is not in this payload; using "
+                    + fallback.label + "\n");
+            selected = fallback;
+        }
+        int id = selected == Provider.NEXT ? R.id.providerNext
+                : selected == Provider.BAKASU ? R.id.providerBakasu
+                : R.id.providerLegacy;
+        providerSync = true;
+        providerGroup.check(id);
+        providerSync = false;
+        boolean locked = busy.get() || custom;
+        providerLegacy.setEnabled(!locked);
+        providerNext.setEnabled(!locked && ready
+                && providerAvailable(Provider.NEXT, current));
+        providerBakasu.setEnabled(!locked && ready
+                && providerAvailable(Provider.BAKASU, current));
+    }
+
     private void pickCustomZip() {
         if (busy.get()) {
             return;
@@ -995,11 +1039,6 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
                     customProvider = loaded.provider;
                     target = loaded.target;
                     Provider.select(this, loaded.provider);
-                    if (providerSwitch != null) {
-                        providerSync = true;
-                        providerSwitch.setChecked(loaded.provider == Provider.NEXT);
-                        providerSync = false;
-                    }
                     gateResult = DeviceGate.check(target);
                     appendLog("[+] custom: " + CustomPayload.describe(loaded) + "\n");
                     refreshStatus();
