@@ -22,6 +22,10 @@ final class ManagerPin {
         String run(String command, long timeoutMs);
     }
 
+    interface DowngradePrompt {
+        boolean reinstallOlder(Provider provider, Installed installed);
+    }
+
     static final class Result {
         final boolean pinned;
         final boolean swapped;
@@ -62,12 +66,23 @@ final class ManagerPin {
         if (now.code < 0) {
             return provider.label + ": installed, version unreadable";
         }
-        return provider.label + ": " + now.name + " (" + now.code + ")"
-                + (now.code == provider.versionCode
-                        ? " · pinned" : " · needs " + provider.versionName);
+        String suffix;
+        if (now.code == provider.versionCode) {
+            suffix = " · pinned";
+        } else if (now.code > provider.versionCode) {
+            suffix = " · newer than pinned (" + provider.versionName + ")";
+        } else {
+            suffix = " · needs " + provider.versionName;
+        }
+        return provider.label + ": " + now.name + " (" + now.code + ")" + suffix;
     }
 
     static Result ensure(File filesDir, Provider provider, Shell shell, Log log) {
+        return ensure(filesDir, provider, shell, log, null);
+    }
+
+    static Result ensure(File filesDir, Provider provider, Shell shell, Log log,
+            DowngradePrompt prompt) {
         boolean swapped = false;
         String pkg = provider.packageName;
         String staged = "/data/local/tmp/" + provider.apkName;
@@ -78,13 +93,23 @@ final class ManagerPin {
                 log.line("[!] manager: cannot read package state; leaving it alone");
                 return new Result(false, false, "unknown");
             }
-            if (now.present && now.code == provider.versionCode) {
+            if (now.present && now.code > provider.versionCode) {
+                log.line("[!] manager: " + provider.label + " " + now.name + " (" + now.code
+                        + ") is newer than pinned " + provider.versionName + " ("
+                        + provider.versionCode + ")");
+                if (prompt == null || !prompt.reinstallOlder(provider, now)) {
+                    log.line("[i] manager: keeping the installed newer manager");
+                    removeOther(provider, shell, log);
+                    return new Result(false, false, "newer kept");
+                }
+                log.line("[i] manager: reinstalling pinned " + provider.versionName + " ("
+                        + provider.versionCode + ")");
+            } else if (now.present && now.code == provider.versionCode) {
                 log.line("[+] manager: " + pkg + " " + now.name
                         + " (" + now.code + ")");
                 removeOther(provider, shell, log);
                 return new Result(true, false, "present");
-            }
-            if (!now.present) {
+            } else if (!now.present) {
                 log.line("[*] manager: not installed");
             } else if (now.code < 0) {
                 log.line("[!] manager: installed version is unreadable; leaving it alone");
@@ -403,7 +428,7 @@ final class ManagerPin {
         }
     }
 
-    private static final class Installed {
+    static final class Installed {
         final boolean present;
         final long code;
         final String name;

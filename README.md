@@ -133,7 +133,9 @@ log to one uncapped file and opens the share sheet, without needing root.
 
 **Repair manager** pins the hash-checked manager for the selected provider
 without touching `/data/adb`; switching provider swaps managers on the next
-run.
+run. If a newer manager than the pinned one is installed, the app asks before
+reinstalling the pinned older version; choosing to keep it leaves the newer
+manager in place and the run continues.
 
 **Authorize download mode** sets the DMC byte the bootloader reads before it
 accepts Odin, for firmware whose Download Mode shows the D2 screen while a lock

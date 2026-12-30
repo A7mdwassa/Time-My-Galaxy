@@ -55,8 +55,10 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -1347,7 +1349,8 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
                             getFilesDir(), run,
                             (command, timeoutMs) ->
                                     captureShell(command, timeoutMs, "/data/local/tmp"),
-                            text -> appendLog(text + "\n"));
+                            text -> appendLog(text + "\n"),
+                            this::askManagerDowngrade);
                     swapped = pin.swapped;
                     if (!pin.pinned) {
                         appendLog("[i] manager: continuing with the exploit\n");
@@ -1634,7 +1637,8 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
                         getFilesDir(), activeProvider(),
                         (command, timeoutMs) ->
                                 captureShell(command, timeoutMs, "/data/local/tmp"),
-                        text -> appendLog(text + "\n"));
+                        text -> appendLog(text + "\n"),
+                        this::askManagerDowngrade);
                 appendLog("[i] manager: " + (result.pinned ? "pinned" : "not pinned")
                         + " (" + result.detail + ")\n");
             } catch (Throwable t) {
@@ -1644,6 +1648,56 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
                 ui.post(this::refreshManagerStatus);
             }
         });
+    }
+
+    /**
+     * Asks before replacing a newer installed manager with the pinned one.
+     * Called from the background executor: the dialog runs on the UI thread and
+     * this waits for the choice. On the main thread, a timeout or any failure it
+     * keeps the newer manager.
+     */
+    private boolean askManagerDowngrade(Provider provider, ManagerPin.Installed installed) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return false;
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicBoolean reinstall = new AtomicBoolean(false);
+        ui.post(() -> {
+            try {
+                new MaterialAlertDialogBuilder(this)
+                        .setTitle("Reinstall older " + provider.label + " manager?")
+                        .setMessage("The installed " + provider.label + " manager "
+                                + installed.name + " (" + installed.code + ") is newer than "
+                                + "the pinned " + provider.versionName + " ("
+                                + provider.versionCode + ").\n\n"
+                                + "Reinstalling downgrades it to the pinned version. "
+                                + "/data/adb, modules and the allowlist stay untouched.")
+                        .setNegativeButton("Keep newer", (d, w) -> {
+                            reinstall.set(false);
+                            latch.countDown();
+                        })
+                        .setPositiveButton("Reinstall " + provider.versionName, (d, w) -> {
+                            reinstall.set(true);
+                            latch.countDown();
+                        })
+                        .setCancelable(false)
+                        .setOnDismissListener(d -> latch.countDown())
+                        .show();
+            } catch (Throwable t) {
+                appendLog("[!] manager: downgrade prompt failed: " + message(t) + "\n");
+                latch.countDown();
+            }
+        });
+        try {
+            if (!latch.await(5, TimeUnit.MINUTES)) {
+                appendLog("[i] manager: downgrade prompt timed out\n");
+                return false;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        return reinstall.get();
     }
 
     private void confirmRestartSystemUi() {
@@ -2280,7 +2334,8 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
                     ManagerPin.Result pin = ManagerPin.ensure(getFilesDir(), Provider.SAMSUNG,
                             (command, timeoutMs) ->
                                     captureShell(command, timeoutMs, "/data/local/tmp"),
-                            text -> appendLog(text + "\n"));
+                            text -> appendLog(text + "\n"),
+                            this::askManagerDowngrade);
                     if (!pin.pinned) {
                         appendLog("[!] manager: " + Provider.SAMSUNG.label
                                 + " is not in place; DirtyFrag may still refuse\n");
