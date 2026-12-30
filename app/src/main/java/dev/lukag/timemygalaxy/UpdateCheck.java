@@ -49,7 +49,7 @@ final class UpdateCheck {
     }
 
     private static final String API =
-            "https://api.github.com/repos/MocLG/Time-My-Galaxy/releases/latest";
+            "https://api.github.com/repos/A7mdwassa/Time-My-Galaxy/releases/latest";
     private static final String PREFS = "update";
     private static final long CACHE_MS = 24 * 60 * 60 * 1000L;
     private static final long AUTO_MS = 12 * 60 * 60 * 1000L;

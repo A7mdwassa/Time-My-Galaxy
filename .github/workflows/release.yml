@@ -4,13 +4,16 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   release:
-    if: startsWith(github.event.head_commit.message, 'chore:')
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      startsWith(github.event.head_commit.message, 'chore:')
     runs-on: ubuntu-latest
 
     steps:

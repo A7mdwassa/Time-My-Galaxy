@@ -45,8 +45,8 @@ android {
         applicationId 'dev.lukag.timemygalaxy'
         minSdk 31
         targetSdk 35
-        versionCode 15
-        versionName '1.7.6'
+        versionCode 16
+        versionName '1.7.7'
 
         ndk {
             abiFilters 'arm64-v8a'
@@ -54,7 +54,7 @@ android {
 
         buildConfigField "String", "GIT_COMMIT", "\"${gitCommit}\""
         buildConfigField "String", "REPO_URL",
-                "\"https://github.com/MocLG/Time-My-Galaxy\""
+                "\"https://github.com/A7mdwassa/Time-My-Galaxy\""
     }
 
     buildFeatures {
