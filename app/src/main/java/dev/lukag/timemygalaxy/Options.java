@@ -10,6 +10,9 @@ final class Options {
     private static final String PREF_DISABLE_MODULES = "disable-modules";
     private static final String PREF_SOFT_REBOOT = "auto-soft-reboot";
     private static final String PREF_FORCE_DIRTYFRAG = "force-dirtyfrag";
+    private static final String PREF_SUSFS_LKM = "susfs-lkm";
+    private static final String PREF_SUSFS_PARAMS = "susfs-params";
+    private static final String SUSFS_PARAMS_DEFAULT = "fail_layer=10";
 
     private Options() {
     }
@@ -37,6 +40,24 @@ final class Options {
 
     static void setForceDirtyFrag(Context context, boolean value) {
         prefs(context).edit().putBoolean(PREF_FORCE_DIRTYFRAG, value).apply();
+    }
+
+    /** Loads the optional Samsung-patched SUSFS LKM once root is up. */
+    static boolean susfsLkm(Context context) {
+        return prefs(context).getBoolean(PREF_SUSFS_LKM, false);
+    }
+
+    static void setSusfsLkm(Context context, boolean value) {
+        prefs(context).edit().putBoolean(PREF_SUSFS_LKM, value).apply();
+    }
+
+    /** Parameters passed to susfs_insmod; empty means none. */
+    static String susfsParams(Context context) {
+        return prefs(context).getString(PREF_SUSFS_PARAMS, SUSFS_PARAMS_DEFAULT);
+    }
+
+    static void setSusfsParams(Context context, String value) {
+        prefs(context).edit().putString(PREF_SUSFS_PARAMS, value).apply();
     }
 
     private static SharedPreferences prefs(Context context) {

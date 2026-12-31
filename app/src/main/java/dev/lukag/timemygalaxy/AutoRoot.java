@@ -135,7 +135,8 @@ final class AutoRoot {
             PayloadStore.stageAll(target.dir, target.build, provider,
                     text -> log.line(text));
             PayloadStore.writeOpts(Options.disableModules(context),
-                    Options.softReboot(context), text -> log.line(text));
+                    Options.softReboot(context), Options.susfsLkm(context),
+                    Options.susfsParams(context), text -> log.line(text));
 
             record = RunStore.begin(context, target.build, target.verified, target.rev, false);
             RunStore.markPlanted(context, target.build);

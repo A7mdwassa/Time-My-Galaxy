@@ -53,7 +53,8 @@ final class CustomPayload {
     private static final long MAX_TOTAL_BYTES = 128L * 1024 * 1024;
 
     private static final Set<String> ALLOWED = new HashSet<>(Arrays.asList(
-            "wr_timerfd", "wr_exec", "ksud", "ksud-next", "ksud-bakasu", "profile.json", FLAVOR));
+            "wr_timerfd", "wr_exec", "ksud", "ksud-next", "ksud-bakasu", "profile.json", FLAVOR,
+            "susfs_samsung_lkm.ko", "susfs_insmod"));
 
     private CustomPayload() {
     }

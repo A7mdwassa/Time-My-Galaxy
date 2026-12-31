@@ -24,6 +24,10 @@ import java.util.Locale;
  * All providers stage their daemon to the same remote name, because the
  * helper script always bind-mounts /data/local/tmp/wr/ksud. Which flavour is
  * in that file is told to the helper by /data/local/tmp/wr/provider.
+ *
+ * The optional SUSFS LKM and its insmod loader are staged alongside the core
+ * files when the bundle carries them, and removed from the remote directory
+ * when it does not.
  */
 final class PayloadStore {
 
@@ -38,6 +42,10 @@ final class PayloadStore {
 
     /** Required in every bundle, whichever provider is selected. */
     static final String[] FILES = {"wr_timerfd", "wr_exec", "ksud"};
+
+    /** Optional: staged only when the bundle carries them. */
+    static final String SUSFS_KO = "susfs_samsung_lkm.ko";
+    static final String SUSFS_LOADER = "susfs_insmod";
 
     private static volatile Context app;
 
@@ -77,6 +85,16 @@ final class PayloadStore {
             if (!digest(ksud).equalsIgnoreCase(remoteDigest(REMOTE_KSUD))) {
                 return false;
             }
+            File susfsKo = new File(dir, SUSFS_KO);
+            if (susfsKo.isFile() && !digest(susfsKo).equalsIgnoreCase(
+                    remoteDigest(remotePath(SUSFS_KO)))) {
+                return false;
+            }
+            File susfsLoader = new File(dir, SUSFS_LOADER);
+            if (susfsLoader.isFile() && !digest(susfsLoader).equalsIgnoreCase(
+                    remoteDigest(remotePath(SUSFS_LOADER)))) {
+                return false;
+            }
             return provider.id.equals(remoteText(PROVIDER_REMOTE));
         } catch (Exception e) {
             return false;
@@ -110,21 +128,71 @@ final class PayloadStore {
             log.line("[+] " + remote + " sha256=" + localDigest);
         }
 
+        stageOptional(dir, SUSFS_KO, "644", log);
+        stageOptional(dir, SUSFS_LOADER, "755", log);
+
         writeProvider(provider, log);
+    }
+
+    /**
+     * Stages an optional file when this bundle carries it, or clears a stale
+     * remote copy from an earlier bundle that did.
+     */
+    private static void stageOptional(File dir, String name, String mode, Log log)
+            throws Exception {
+        File local = new File(dir, name);
+        String remote = remotePath(name);
+        if (!local.isFile()) {
+            Shell.capture("rm -f " + ShizukuBridge.shellQuote(remote),
+                    10_000L, REMOTE_DIR, null);
+            log.line("[i] " + remote + " not in bundle; removed any stale copy");
+            return;
+        }
+        String localDigest = digest(local);
+        log.line("[*] staging " + remote + " (" + local.length() + " bytes, optional)");
+        copyToDevice(copyToStage(local, stageDir()), remote, mode);
+        String remoteDigest = remoteDigest(remote);
+        if (!localDigest.equalsIgnoreCase(remoteDigest)) {
+            throw new IOException("hash mismatch for " + remote
+                    + " (local " + localDigest + ", remote " + remoteDigest + ")");
+        }
+        log.line("[+] " + remote + " sha256=" + localDigest);
     }
 
     /**
      * Run options the helper reads before it acts. Rewritten for every run, so
      * a leftover file can never disable modules or reboot the phone on its own.
      */
-    static void writeOpts(boolean disableModules, boolean softReboot, Log log)
-            throws Exception {
+    static void writeOpts(boolean disableModules, boolean softReboot, boolean susfsLkm,
+            String susfsParams, Log log) throws Exception {
+        String params = sanitizeParams(susfsParams);
         String body = "# Time My Galaxy run options\n"
                 + "disable_modules=" + (disableModules ? 1 : 0) + "\n"
-                + "soft_reboot=" + (softReboot ? 1 : 0) + "\n";
+                + "soft_reboot=" + (softReboot ? 1 : 0) + "\n"
+                + "susfs_lkm=" + (susfsLkm ? 1 : 0) + "\n"
+                + "susfs_params=" + params + "\n";
         putText(OPTS_REMOTE, "644", body);
         log.line("[i] options: modules " + (disableModules ? "disabled" : "untouched")
-                + ", soft reboot " + (softReboot ? "after root" : "off"));
+                + ", soft reboot " + (softReboot ? "after root" : "off")
+                + ", susfs " + (susfsLkm ? "on" : "off"));
+    }
+
+    /** Flattens line breaks to spaces and keeps only characters the helper accepts. */
+    static String sanitizeParams(String params) {
+        if (params == null) {
+            return "";
+        }
+        String clean = params.replace("\r\n", " ")
+                .replace('\r', ' ').replace('\n', ' ').trim();
+        StringBuilder out = new StringBuilder(clean.length());
+        for (int i = 0; i < clean.length(); i++) {
+            char c = clean.charAt(i);
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                    || (c >= '0' && c <= '9') || " _=.,:+-".indexOf(c) >= 0) {
+                out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     /** The helper reads this to pick the late-load arguments and manager package. */
