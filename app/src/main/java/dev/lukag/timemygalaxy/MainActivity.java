@@ -12,9 +12,11 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.TextPaint;
+import android.text.TextWatcher;
 import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
 import android.text.style.ForegroundColorSpan;
@@ -83,6 +85,11 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
     private static final String RUN_LOG = PayloadStore.REMOTE_DIR + "/run.log";
     private static final String STAGED_KSUD = PayloadStore.REMOTE_DIR + "/ksud";
     private static final String ADB_KSUD = "/data/adb/ksud";
+    private static final String SUSFS_NOTE_DEFAULT = "Experimental: loads the Samsung-patched "
+            + "SUSFS LKM (susfs_samsung_lkm) once root is up. Only available when the loaded "
+            + "payload carries it.";
+    private static final String SUSFS_NOTE_MISSING =
+            "This payload does not carry the SUSFS LKM for this kernel.";
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -131,6 +138,9 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
     private MaterialSwitch modulesSwitch;
     private MaterialSwitch autoSoftRebootSwitch;
     private MaterialSwitch forceDirtyFragSwitch;
+    private MaterialSwitch susfsSwitch;
+    private EditText susfsParamsInput;
+    private TextView susfsNote;
     private MaterialSwitch autoRootSwitch;
     private TextView autoRootNote;
     private TextView providerNote;
@@ -442,6 +452,29 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
         forceDirtyFragSwitch.setChecked(Options.forceDirtyFrag(this));
         forceDirtyFragSwitch.setOnCheckedChangeListener((button, checked) ->
                 Options.setForceDirtyFrag(this, checked));
+        susfsSwitch = view.findViewById(R.id.susfsSwitch);
+        susfsParamsInput = view.findViewById(R.id.susfsParamsInput);
+        susfsNote = view.findViewById(R.id.susfsNote);
+        susfsSwitch.setChecked(Options.susfsLkm(this));
+        susfsParamsInput.setText(Options.susfsParams(this));
+        susfsSwitch.setOnCheckedChangeListener((button, checked) -> {
+            Options.setSusfsLkm(this, checked);
+            refreshStatus();
+        });
+        susfsParamsInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                Options.setSusfsParams(MainActivity.this, s == null ? "" : s.toString());
+            }
+        });
         providerNote = view.findViewById(R.id.providerNote);
 
         repairButton.setOnClickListener(v -> repairManager());
@@ -557,6 +590,7 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
         AdbBridge.refreshAsync();
         String blocked = RunStore.blockReason(this);
         boolean hasPayload = target != null && target.dir != null;
+        boolean hasSusfs = hasPayload && new File(target.dir, PayloadStore.SUSFS_KO).isFile();
         // No payload is not the same as no run: off 6.1 the DirtyFrag fallback
         // covers a firmware without one, so the button has to open that path
         // instead of staying grey. A shell is still required for the manager
@@ -616,6 +650,17 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
         // onCreate before setup() inflates the views, so this cannot assume it.
         if (forceDirtyFragSwitch != null) {
             forceDirtyFragSwitch.setEnabled(!busy.get() && DfRoot.eligible(this));
+        }
+        if (susfsSwitch != null) {
+            susfsSwitch.setEnabled(!busy.get() && hasSusfs);
+        }
+        if (susfsParamsInput != null) {
+            susfsParamsInput.setEnabled(!busy.get() && hasSusfs
+                    && (susfsSwitch == null || susfsSwitch.isChecked()));
+        }
+        if (susfsNote != null) {
+            susfsNote.setText(target != null && target.dir != null && !hasSusfs
+                    ? SUSFS_NOTE_MISSING : SUSFS_NOTE_DEFAULT);
         }
         if (commandButton != null) {
             commandButton.setEnabled(!busy.get() && (granted || adb));
@@ -1316,7 +1361,8 @@ public class MainActivity extends AppCompatActivity implements PayloadStore.Log 
                         + ") before running\n");
                 PayloadStore.stageAll(current.dir, current.build, run, this);
                 PayloadStore.writeOpts(Options.disableModules(this),
-                        Options.softReboot(this), this);
+                        Options.softReboot(this), Options.susfsLkm(this),
+                        Options.susfsParams(this), this);
 
                 String parked = readPidOrNull();
                 if (parked == null) {
