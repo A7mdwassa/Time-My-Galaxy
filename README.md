@@ -23,6 +23,8 @@ has three pages: Exploit, Tools, and History.
 - `payloads/ksud-<release>` KernelSU helper per kernel release
 - `payloads/ksud-next-<release>` KernelSU-Next helper per kernel release
 - `payloads/ksud-bakasu-<release>` BakaSU helper per kernel release
+- `payloads/susfs_samsung_lkm-<KMI>.ko` optional Samsung SUSFS LKM per KMI
+- `payloads/susfs_insmod` shared SUSFS LKM loader
 - `exploit/` payload sources and build script
 - `tools/` firmware porting and packing scripts
 
@@ -93,7 +95,10 @@ ashmem driver have their unused `IMG_ASHMEM_*` offsets stubbed to 0 and work
 with the wroot pipe path only. A
 `payloads/ksud-next-<release>` helper adds the KernelSU-Next provider to the
 same release, and a `payloads/ksud-bakasu-<release>` helper adds the BakaSU
-provider; BakaSU is packed for the same releases as KernelSU-Next. The packer
+provider; BakaSU is packed for the same releases as KernelSU-Next. An
+optional Samsung-patched SUSFS LKM (`payloads/susfs_samsung_lkm-<KMI>.ko`)
+and its shared loader (`payloads/susfs_insmod`) are packed for builds whose
+kernel KMI matches (5.15, 6.1, or 6.6). The packer
 keys each helper by kernel release, so one file
 covers every build with the same kernel. The app downloads only
 the manifest and bundle for the running build, verifies the signature and file
@@ -150,8 +155,9 @@ pinned. The KernelSU-Next and BakaSU buttons are enabled only when the loaded
 bundle carries `ksud-next` / `ksud-bakasu`; a custom zip forces its flavor.
 
 **Load custom zip** runs a bundle you supply, once. It holds `wr_timerfd`,
-`wr_exec`, one of `ksud` / `ksud-next` / `ksud-bakasu`, optionally `profile.json`
-and `tmg.json` (`{"build": "...", "flavor": "kernelsu" | "kernelsu-next" | "bakasu"}`),
+`wr_exec`, one of `ksud` / `ksud-next` / `ksud-bakasu`, optionally
+`profile.json`, `susfs_samsung_lkm.ko`, `susfs_insmod` and `tmg.json`
+(`{"build": "...", "flavor": "kernelsu" | "kernelsu-next" | "bakasu"}`),
 is checked for structure and hashes, and is deleted after the run.
 
 **Supported builds** lists the signed index, marks verified, untested and
@@ -164,7 +170,7 @@ shell without a dialog.
 
 ### Root behaviour
 
-Four switches on Tools decide what a run does beyond planting:
+Five switches and one field on Tools decide what a run does beyond planting:
 
 - **Disable modules** writes the `disable` file KernelSU skips into every
   module before `late-load`, from the ksu domain too; a soft reboot applies it.
@@ -176,6 +182,11 @@ Four switches on Tools decide what a run does beyond planting:
   90 s; a miss leaves the switch on and the run marked unverified.
 - **Force the DirtyFrag fallback** makes Run take the fallback before payload
   resolution. It is greyed out on 6.1 kernels, where DirtyFrag does not work.
+- **Load SUSFS LKM** loads the experimental Samsung-patched SUSFS LKM
+  (`susfs_samsung_lkm`) through `susfs_insmod` after root is up. It is only
+  enabled when the loaded payload carries the module, and **Auto root after
+  reboot** honours it. **SUSFS module params** is passed to `susfs_insmod`
+  (default `fail_layer=10`; leave empty for none).
 
 ### Adb shell
 
