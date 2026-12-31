@@ -2,4 +2,5 @@
 *.apk binary
 *.jar binary
 payloads/ksud* binary
+payloads/susfs* binary
 gradle/wrapper/gradle-wrapper.jar binary

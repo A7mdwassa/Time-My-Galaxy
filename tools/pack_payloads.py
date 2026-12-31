@@ -7,6 +7,8 @@ Inputs (all tracked in the repository):
     payloads/ksud-<KERNEL>          KernelSU helper for that kernel release
     payloads/ksud-next-<KERNEL>     optional KernelSU-Next helper for it
     payloads/ksud-bakasu-<KERNEL>   optional BakaSU helper for it
+    payloads/susfs_samsung_lkm-<KMI>.ko  optional Samsung SUSFS LKM per KMI
+    payloads/susfs_insmod           shared loader for the SUSFS LKM
 
 Built binaries (from exploit/build.sh):
 
@@ -35,7 +37,8 @@ import time
 import zipfile
 
 CORE = ("wr_timerfd", "wr_exec", "ksud", "profile.json")
-EXECUTABLE = {"wr_timerfd", "wr_exec", "ksud", "ksud-next", "ksud-bakasu"}
+EXECUTABLE = {"wr_timerfd", "wr_exec", "ksud", "ksud-next", "ksud-bakasu",
+              "susfs_insmod"}
 SCHEMA = 1
 
 
@@ -52,6 +55,11 @@ def kernel_release(profile):
     version = profile.get("kernel", {}).get("version", "")
     match = re.match(r"Linux version (\S+)", version)
     return match.group(1) if match else None
+
+
+def kmi_of(release):
+    m = re.match(r"(\d+\.\d+)\..*-android(\d+)-", release)
+    return f"android{m.group(2)}-{m.group(1)}" if m else None
 
 
 def sign(key, data, destination):
@@ -144,6 +152,15 @@ def main():
             entries["ksud-bakasu"] = bakasu_ksud
             names.append("ksud-bakasu")
             providers.append("bakasu")
+
+        # The optional SUSFS LKM is keyed by kernel KMI; the loader is shared.
+        kmi = kmi_of(release)
+        susfs_ko = os.path.join(root, "payloads", f"susfs_samsung_lkm-{kmi}.ko") if kmi else None
+        susfs_loader = os.path.join(root, "payloads", "susfs_insmod")
+        if susfs_ko and os.path.isfile(susfs_ko) and os.path.isfile(susfs_loader):
+            entries["susfs_samsung_lkm.ko"] = susfs_ko
+            entries["susfs_insmod"] = susfs_loader
+            names += ["susfs_samsung_lkm.ko", "susfs_insmod"]
 
         zip_name = f"payload-{build}.zip"
         zip_path = os.path.join(out, zip_name)
